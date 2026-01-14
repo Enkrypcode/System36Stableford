@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<title>System 36 Stableford</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --green:#0b3d2e;
+  --green2:#145a32;
+  --accent:#1e8449;
+  --bg:#f4f6f6;
+}
+
+body{
+  font-family:'Montserrat',sans-serif;
+  margin:0;
+  background:var(--bg);
+}
+
+header{
+  background:var(--green);
+  color:#fff;
+  padding:15px;
+  text-align:center;
+  font-weight:700;
+}
+
+.container{
+  padding:15px;
+  max-width:1200px;
+  margin:auto;
+}
+
+.card{
+  background:#fff;
+  border-radius:14px;
+  padding:15px;
+  box-shadow:0 8px 20px rgba(0,0,0,.15);
+}
+
+.form-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+  margin-bottom:15px;
+}
+
+label{
+  font-size:13px;
+  font-weight:600;
+}
+
+input, select{
+  font-family:inherit;
+  border-radius:6px;
+  border:1px solid #ccc;
+  text-align:center;
+}
+
+/* khusus angka (gross, par, SI) */
+input[type=number]{
+  width:46px;
+  padding:4px;
+  font-size:13px;
+}
+
+/* nama & course tetap normal */
+#playerName, #courseSelect{
+  width:100%;
+  padding:8px;
+  text-align:left;
+}
+
+input[type=number]:focus{
+  outline:none;
+  border-color:#1e8449;
+  box-shadow:0 0 0 2px rgba(30,132,73,.2);
+}
+
+.table-wrap{
+  overflow-x:auto;
+}
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  min-width:700px;
+}
+
+th{
+  background:var(--green2);
+  color:#fff;
+}
+
+th,td{
+  border:1px solid #ddd;
+  padding:6px;
+  text-align:center;
+  font-size:13px;
+}
+
+button{
+  width:100%;
+  margin-top:15px;
+  padding:14px;
+  border:none;
+  border-radius:10px;
+  background:var(--accent);
+  color:#fff;
+  font-size:16px;
+  font-weight:700;
+}
+
+.summary{
+  margin-top:15px;
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:10px;
+}
+
+.summary div{
+  background:var(--green2);
+  color:#fff;
+  padding:12px;
+  border-radius:12px;
+  text-align:center;
+}
+
+.summary h3{
+  font-size:12px;
+  margin:0;
+  font-weight:400;
+}
+
+.summary p{
+  margin:6px 0 0;
+  font-size:20px;
+  font-weight:700;
+}
+
+@media(max-width:768px){
+  .form-grid{grid-template-columns:1fr}
+  .summary{grid-template-columns:1fr 1fr}
+}
+</style>
+
+</head>
+
+<body>
+
+<header>🏌️ System 36 Stableford</header>
+
+<div class="container">
+<div class="card">
+
+<!-- PLAYER & COURSE -->
+<div class="form-grid">
+  <div>
+    <label>Nama Pemain</label>
+    <input id="playerName" placeholder="Nama pemain">
+  </div>
+  <div>
+    <label>Course</label>
+    <select id="courseSelect" onchange="loadCourse()">
+      <option value="">-- Pilih Course --</option>
+      <option value="pondokcabe">Pondok Cabe</option>
+      <option value="pondokindah">Pondok Indah</option>
+      <option value="rancamaya">Rancamaya</option>
+      <option value="custom">Custom</option>
+    </select>
+  </div>
+</div>
+
+<!-- SCORE TABLE -->
+<div class="table-wrap">
+<table id="scoreTable">
+<thead>
+<tr>
+  <th>Hole</th>
+  <th>Par</th>
+  <th>SI</th>
+  <th>Gross</th>
+  <th>Stroke</th>
+  <th>Net</th>
+  <th>SF</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+
+<button onclick="calculate()">Hitung Skor</button>
+<button onclick="downloadXLSX()" style="background:#145a32">
+  Download Excel
+</button>
+<div class="summary">
+  <div><h3>Total Gross</h3><p id="grossTotal">0</p></div>
+  <div><h3>Total Net</h3><p id="netTotal">0</p></div>
+  <div><h3>Handicap 36</h3><p id="hc36">0</p></div>
+  <div><h3>Stableford</h3><p id="sfTotal">0</p></div>
+</div>
+
+</div>
+</div>
+
+<script>
+// ===== COURSE DATA (BISA DITAMBAH)
+const courses = {
+  pondokcabe:{
+    par:[4,5,4,3,4,4,3,4,5,4,5,4,4,4,3,4,3,5],
+    si:[17,3,7,9,15,11,13,1,5,14,6,8,2,18,16,4,10,12]
+  },
+  pondokindah:{
+    par:[4,4,4,4,3,5,4,3,5,4,4,3,4,5,4,4,3,5],
+    si:[3,11,5,17,7,15,1,13,3,6,18,16,2,8,10,4,12,14]
+  },
+  rancamaya:{
+    par:[4,5,3,4,4,3,4,5,4,4,5,4,5,3,4,4,3,4],
+    si:[11,9,13,1,15,17,3,7,5,14,8,18,16,10,6,4,12,2]
+  }
+};
+
+const tbody = document.querySelector("#scoreTable tbody");
+
+// BUILD EMPTY TABLE
+for(let i=0;i<18;i++){
+  tbody.innerHTML+=`
+  <tr>
+    <td>${i+1}</td>
+    <td><input id="par${i}" type="number"></td>
+    <td><input id="si${i}" type="number"></td>
+    <td><input id="g${i}" type="number"></td>
+    <td id="s${i}">0</td>
+    <td id="n${i}">0</td>
+    <td id="p${i}">0</td>
+  </tr>`;
+}
+
+// LOAD COURSE
+function loadCourse(){
+  const c = courseSelect.value;
+  if(!courses[c]) return;
+  courses[c].par.forEach((v,i)=>document.getElementById("par"+i).value=v);
+  courses[c].si.forEach((v,i)=>document.getElementById("si"+i).value=v);
+}
+
+// CALCULATION
+function calculate(){
+  let gross=[], par=[], si=[], points36=0;
+  let grossTotal=0, netTotal=0;
+
+  for(let i=0;i<18;i++){
+    gross[i]=+document.getElementById("g"+i).value||0;
+    par[i]=+document.getElementById("par"+i).value||0;
+    si[i]=+document.getElementById("si"+i).value||0;
+    grossTotal+=gross[i];
+
+    const diff=gross[i]-par[i];
+    if(diff<=-1) points36+=4;
+    else if(diff===0) points36+=2;
+    else if(diff===1) points36+=1;
+  }
+
+  const hc36=Math.max(0,36-points36);
+
+  let strokes=Array(18).fill(0);
+  let order=[...Array(18).keys()].sort((a,b)=>si[a]-si[b]);
+  let h=hc36;
+  while(h>0){
+    for(let i of order){
+      strokes[i]++; h--;
+      if(h===0) break;
+    }
+  }
+
+  let sfTotal=0;
+  for(let i=0;i<18;i++){
+    const net=gross[i]-strokes[i];
+    netTotal+=net;
+    let sf=0;
+    const d=net-par[i];
+    if(d<=-1) sf=3;
+    else if(d===0) sf=2;
+    else if(d===1) sf=1;
+
+    document.getElementById("s"+i).innerText = strokes[i];
+    document.getElementById("n"+i).innerText = net;
+    document.getElementById("p"+i).innerText = sf;
+
+    sfTotal += sf;
+  }
+
+    document.getElementById("grossTotal").innerText = grossTotal;
+    document.getElementById("netTotal").innerText = netTotal;
+    document.getElementById("hc36").innerText = hc36;
+    document.getElementById("sfTotal").innerText = sfTotal;
+
+}
+function downloadXLSX(){
+
+  let data = [];
+
+  const player = document.getElementById("playerName").value || "-";
+  const course = document.getElementById("courseSelect").value || "-";
+
+  // HEADER
+  data.push(["SYSTEM 36 STABLEFORD"]);
+  data.push(["Nama Pemain", player]);
+  data.push(["Course", course]);
+  data.push([]);
+
+  // TABLE HEADER
+  data.push(["Hole","Par","SI","Gross","Stroke","Net","Stableford"]);
+
+  // HOLE DATA
+  for(let i=0;i<18;i++){
+    data.push([
+      i+1,
+      Number(document.getElementById("par"+i).value),
+      Number(document.getElementById("si"+i).value),
+      Number(document.getElementById("g"+i).value),
+      Number(document.getElementById("s"+i).innerText),
+      Number(document.getElementById("n"+i).innerText),
+      Number(document.getElementById("p"+i).innerText)
+    ]);
+  }
+
+  data.push([]);
+  data.push(["Total Gross", Number(document.getElementById("grossTotal").innerText)]);
+  data.push(["Total Net", Number(document.getElementById("netTotal").innerText)]);
+  data.push(["Handicap System 36", Number(document.getElementById("hc36").innerText)]);
+  data.push(["Total Stableford", Number(document.getElementById("sfTotal").innerText)]);
+
+  // CREATE WORKBOOK
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(data);
+
+  // AUTO COLUMN WIDTH
+  ws["!cols"] = [
+    {wch:6},{wch:6},{wch:6},{wch:8},
+    {wch:8},{wch:8},{wch:12}
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, "Scorecard");
+
+  // DOWNLOAD
+  XLSX.writeFile(
+    wb,
+    `${player}_System36_${course}.xlsx`
+  );
+}
+
+</script>
+
+</body>
+</html>
